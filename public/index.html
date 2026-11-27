@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WhatsApp AI Agent — Approval Queue</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f4f6f8; color: #1a1a1a; }
+  header { background: #075e54; color: #fff; padding: 14px 16px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+  main { padding: 12px; max-width: 720px; margin: 0 auto; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card h2 { margin: 0 0 8px; font-size: 15px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  input[type=password], input[type=text] { flex: 1; min-width: 160px; padding: 10px; font-size: 15px; border: 1px solid #ccc; border-radius: 8px; }
+  button { padding: 10px 16px; font-size: 15px; border: 0; border-radius: 8px; cursor: pointer; }
+  .btn-primary { background: #075e54; color: #fff; }
+  .btn-approve { background: #25d366; color: #fff; }
+  .btn-reject { background: #fff; color: #c0392b; border: 1px solid #c0392b; }
+  .btn-danger { background: #c0392b; color: #fff; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 20px; background: #e8f5e9; color: #2e7d32; }
+  .badge.fallback { background: #fff3e0; color: #e65100; }
+  .badge.pending { background: #fff8e1; color: #f57f17; }
+  .badge.sent { background: #e8f5e9; color: #2e7d32; }
+  .badge.rejected, .badge.failed { background: #fce4ec; color: #c62828; }
+  .muted { color: #666; font-size: 13px; }
+  .draft { border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px; }
+  .draft:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+  .msg { background: #f1f1f1; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 14px; }
+  .msg.reply { background: #dcf8c6; }
+  .status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 14px; }
+  .status-grid b { font-weight: 600; }
+  #msg { color: #c0392b; font-size: 13px; min-height: 18px; }
+  .toggle-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid #eee; font-size: 14px; }
+  .toggle-row:first-of-type { border-top: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WhatsApp AI Agent</h1>
+  <p>Approval queue — tap Approve to send, Reject to answer yourself.</p>
+</header>
+<main>
+  <div class="card" id="loginCard">
+    <h2>Admin sign-in</h2>
+    <div class="row">
+      <input type="password" id="token" placeholder="Admin token" autocomplete="off">
+      <button class="btn-primary" onclick="saveToken()">Open</button>
+    </div>
+    <p class="muted">The token is stored only on this phone (this browser). Never share it.</p>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card" id="statusCard" style="display:none">
+    <h2>Status</h2>
+    <div class="status-grid" id="statusGrid"></div>
+  </div>
+
+  <div class="card" id="settingsCard" style="display:none">
+    <h2>Controls</h2>
+    <div class="toggle-row"><span>Agent drafting (master on/off)</span><button id="agentBtn" class="btn-primary" onclick="toggleSetting('agentEnabled')">…</button></div>
+    <div class="toggle-row"><span>Reply mode</span><button id="modeBtn" class="btn-primary" onclick="toggleSetting('autoReply')">…</button></div>
+    <p class="muted">Approval-first: the agent only drafts, you tap Approve. Full-auto: drafts are sent at once. Switching to full-auto needs one more tap to confirm.</p>
+  </div>
+
+  <div class="card" id="draftsCard" style="display:none">
+    <h2>Drafts <span class="badge pending" id="pendingCount"></span></h2>
+    <div id="drafts"><p class="muted">Loading…</p></div>
+  </div>
+
+  <div class="card" id="convoCard" style="display:none">
+    <h2>Conversations</h2>
+    <div id="convos"><p class="muted">Loading…</p></div>
+  </div>
+</main>
+<script>
+  let token = sessionStorage.getItem('wa_admin_token') || '';
+  let settings = { agentEnabled: true, autoReply: false };
+
+  function show(id, on) { document.getElementById(id).style.display = on ? '' : 'none'; }
+  function err(m) { document.getElementById('msg').textContent = m || ''; }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({ 'x-admin-token': token, 'Content-Type': 'application/json' }, opts.headers || {});
+    const res = await fetch(path, opts);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  }
+
+  async function saveToken() {
+    token = document.getElementById('token').value.trim();
+    if (!token) { err('Enter the admin token.'); return; }
+    try {
+      await loadAll();
+      sessionStorage.setItem('wa_admin_token', token);
+      err('');
+    } catch (e) { err('Wrong token or server not ready: ' + e.message); }
+  }
+
+  async function loadAll() {
+    const [health, drafts, convos, st] = await Promise.all([
+      fetch('/health').then(r => r.json()),
+      api('/api/drafts?limit=50'),
+      api('/api/conversations'),
+      api('/api/settings'),
+    ]);
+    settings = st.settings;
+    show('statusCard', true); show('settingsCard', true); show('draftsCard', true); show('convoCard', true);
+    document.getElementById('statusGrid').innerHTML =
+      '<div>Mode: <b>' + health.mode + '</b></div>' +
+      '<div>Agent: <b>' + (health.agentEnabled ? 'ON' : 'OFF') + '</b></div>' +
+      '<div>WhatsApp: <b>' + (health.configured.whatsapp ? 'Connected' : 'Not set up') + '</b></div>' +
+      '<div>Gemini AI: <b>' + (health.configured.gemini ? 'Connected' : 'Not set up') + '</b></div>' +
+      '<div>Sheets: <b>' + (health.configured.sheets ? 'Connected' : 'Not set up') + '</b></div>' +
+      '<div>Pending drafts: <b>' + health.counts.pendingDrafts + '</b></div>';
+    document.getElementById('agentBtn').textContent = settings.agentEnabled ? 'ON' : 'OFF';
+    document.getElementById('modeBtn').textContent = settings.autoReply ? 'FULL-AUTO' : 'APPROVAL-FIRST';
+    document.getElementById('pendingCount').textContent = health.counts.pendingDrafts + ' pending';
+    const d = drafts.drafts || [];
+    document.getElementById('drafts').innerHTML = d.length ? d.map(function (x) {
+      const canAct = x.status === 'pending';
+      return '<div class="draft">' +
+        '<div><b>' + esc(x.customerPhone) + '</b> ' + (x.customerName ? '(' + esc(x.customerName) + ') ' : '') +
+        '<span class="badge ' + x.source + '">' + x.source + '</span> ' +
+        '<span class="badge ' + x.status + '">' + x.status + '</span></div>' +
+        '<div class="msg">' + esc(x.incomingText) + '</div>' +
+        '<div class="msg reply">' + esc(x.replyText) + '</div>' +
+        (x.fallbackReason ? '<div class="muted">Fallback reason: ' + esc(x.fallbackReason) + '</div>' : '') +
+        (x.error ? '<div class="muted">Error: ' + esc(x.error) + '</div>' : '') +
+        (canAct ? '<div class="row"><button class="btn-approve" onclick="act(\'' + x.id + '\',\'approve\')">Approve &amp; send</button>' +
+        '<button class="btn-reject" onclick="act(\'' + x.id + '\',\'reject\')">Reject</button></div>' : '') +
+        '</div>';
+    }).join('') : '<p class="muted">No drafts yet. New WhatsApp messages will appear here.</p>';
+    const c = convos.conversations || [];
+    document.getElementById('convos').innerHTML = c.length ? c.map(function (x) {
+      return '<div class="draft"><b>' + esc(x.phone) + '</b> ' + (x.name ? '(' + esc(x.name) + ') ' : '') +
+        '<span class="muted">' + x.messageCount + ' messages</span><div class="msg">' + esc(x.lastText) + '</div></div>';
+    }).join('') : '<p class="muted">No conversations yet.</p>';
+  }
+
+  async function act(id, what) {
+    try {
+      const data = await api('/api/drafts/' + id + '/' + what, { method: 'POST', body: '{}' });
+      if (!data.ok) throw new Error(data.error || 'failed');
+      await loadAll();
+    } catch (e) { err('Could not ' + what + ': ' + e.message); }
+  }
+
+  async function toggleSetting(key) {
+    const next = !settings[key];
+    if (key === 'autoReply' && next && !confirm('Switch to FULL-AUTO? Drafts will be sent at once without your approval. Tap OK to confirm.')) return;
+    try {
+      const body = {}; body[key] = next;
+      const data = await api('/api/settings', { method: 'POST', body: JSON.stringify(body) });
+      settings = data.settings;
+      await loadAll();
+    } catch (e) { err('Could not change setting: ' + e.message); }
+  }
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  if (token) { document.getElementById('token').value = token; saveToken(); }
+  setInterval(function () { if (token) loadAll().catch(function () {}); }, 30000);
+</script>
+</body>
+</html>
