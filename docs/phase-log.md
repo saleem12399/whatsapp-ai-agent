@@ -24,6 +24,8 @@ Secrets are NEVER in this file. Tokens live in Vercel env vars only; the verify/
 
 ## Phase 4 — Meta app + test number + webhook (BLOCKED on Saleem)
 - Needs: Saleem creates a Meta developer app + WhatsApp product on his phone (exact steps from the coordinator), adds up to 5 test recipients, sets the webhook URL to the live Vercel `/webhook` + verify token (value held privately by the coordinator).
+- FIRST VERIFIED RECIPIENT (decided 27 Nov 2026 ~21:40 PKT): Saleem's own number **+92 333 2675013**. Add it in the Meta dashboard as a verified recipient; a code arrives on his WhatsApp and he confirms it. The other 4 recipient slots come later.
+- **NEVER register +92 333 2675013 as the API sender/business number — that deletes his personal WhatsApp account.** It is a recipient only.
 - Verify: Meta's webhook verification callback + a real test message from a verified recipient.
 
 ## Phase 5 — Webhook workflows (IMPLEMENTED in skeleton, live test pending Phase 4)
