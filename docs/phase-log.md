@@ -39,5 +39,10 @@ Secrets are NEVER in this file. Tokens live in Vercel env vars only; the verify/
 
 ## Phase 9 — Deployment guide + submission package (NOT STARTED)
 
-## Live deploy evidence
-- (Filled after first deploy — deploy id, public URL, /health result, webhook verify test, simulated inbound test.)
+## Live deploy evidence (27 Nov 2026, ~21:38 PKT)
+- Repo commit: `72246b5` (22 files). Vercel project `whatsapp-ai-agent`, id `prj_sod2wBmvYW5K2ntqGcyZcW87UyLH`.
+- Deploy `dpl_8sSLD4LWTpWRRt1mPw27Y9to1hAB` READY. Public URL: https://whatsapp-ai-agent-lake.vercel.app (note: `-lake` suffix — `whatsapp-ai-agent.vercel.app` is NOT ours).
+- Env vars set (type `sensitive`, all targets): `WHATSAPP_VERIFY_TOKEN`, `ADMIN_TOKEN`. Not set yet: `GEMINI_API_KEY`, `WHATSAPP_TOKEN`, `PHONE_NUMBER_ID`, `GOOGLE_SHEETS_ID`.
+- Live tests (7/7 PASS on the public URL): /health 200 (approval-first; whatsapp/gemini/sheets false, admin/verifyToken true); webhook verify echoes challenge, wrong token 403; simulated inbound received 1 + drafted 1; redelivery duplicates 1; drafts list shows 1 pending fallback draft (price-safe reply, no number quoted); dashboard 200.
+- Local tests (10/10 PASS) incl. approve-without-WhatsApp -> honest 503 `whatsapp_not_configured`; drafts without token -> 401.
+- KNOWN LIMIT (honest): the store is in-memory per serverless instance. The live test draft stayed visible ~2 min later on the warm instance, but a cold start/recycle wipes it. Phase 6 (Sheets) makes drafts durable. Do not treat a test draft as permanent until Phase 6 lands.
