@@ -56,13 +56,17 @@ async function callGenerateContent(model, { systemPrompt, knowledge, history, cu
     body: JSON.stringify({
       system_instruction: { parts: [{ text: `${systemPrompt}\n\nBUSINESS KNOWLEDGE BASE:\n${knowledge}` }] },
       contents,
-      // NOTE (28 Nov 2026): maxOutputTokens must be generous. Gemini 3
-      // Flash is a thinking model and the token budget covers its internal
-      // reasoning AND the visible reply — with a 300-token cap the visible
-      // reply was cut off mid-sentence after a few words ("Walaikum
-      // Assalam! Online store ki…"). 1024 leaves room for thinking plus
-      // a complete 2–5 line WhatsApp reply.
-      generationConfig: { temperature: 0.4, maxOutputTokens: 1024 },
+      // NOTE (28 Nov 2026): Gemini 3 Flash is a thinking model and the
+      // output-token budget covers its internal reasoning AND the visible
+      // reply. With thinking on, the visible reply was cut off mid-
+      // sentence after a few words ("Walaikum Assalam! Online store
+      // ki…") even at maxOutputTokens 1024. Thinking adds nothing for a
+      // short WhatsApp reply, so disable it (budget 0) and keep a
+      // generous output cap. If the API ever rejects budget 0, the call
+      // falls back to the rule-based draft and the sim will show
+      // gemini_http_400 — then use a small budget instead.
+      thinkingConfig: { thinkingBudget: 0 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
     }),
   });
 }
