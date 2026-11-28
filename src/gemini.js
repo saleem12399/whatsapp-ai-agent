@@ -60,12 +60,14 @@ async function callGenerateContent(model, { systemPrompt, knowledge, history, cu
       // output-token budget covers its internal reasoning AND the visible
       // reply. With thinking on, the visible reply was cut off mid-
       // sentence after a few words ("Walaikum Assalam! Online store
-      // ki…") even at maxOutputTokens 1024. Thinking adds nothing for a
-      // short WhatsApp reply, so keep it minimal (budget 128) with a
-      // generous output cap. Budget 0 was REJECTED by the API
-      // (gemini_http_400) — this model does not accept 0.
-      thinkingConfig: { thinkingBudget: 128 },
-      generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
+      // ki…") even at maxOutputTokens 1024 — thinking eats nearly the
+      // whole budget. thinkingConfig was tried two ways and the API
+      // rejected both (budget 0 -> 400, budget 128 -> 400), so it is
+      // left OUT entirely: a very large output cap (8192) leaves ample
+      // room for thinking plus a complete 2–5 line reply. If replies
+      // are ever cut off again, the next thing to try is
+      // thinkingConfig: { thinkingLevel: "low" } (the Gemini 3 way).
+      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
     }),
   });
 }
