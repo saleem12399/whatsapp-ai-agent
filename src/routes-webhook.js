@@ -76,9 +76,12 @@ router.post("/", async (req, res) => {
           received += 1;
 
           // Build the draft (Gemini when configured, safe fallback otherwise).
+          // Pass the conversation's recent turns so the reply remembers what
+          // the customer already said (type/name/details) instead of
+          // re-asking the same question. History excludes this message.
           const draft = await (async () => {
             if (!store.settings.agentEnabled) return null;
-            const built = await buildDraft({ customerText: text, history: [], phone: from });
+            const built = await buildDraft({ customerText: text, history: store.getHistory(from, 8, waId), phone: from });
             return store.addDraft({
               customerPhone: from,
               customerName: name,

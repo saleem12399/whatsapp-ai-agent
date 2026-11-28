@@ -100,6 +100,32 @@ function listConversations(limit = 50) {
     }));
 }
 
+// Recent conversation turns for draft generation (context). Returns the
+// last `limit` turns as [{role: "user"|"assistant", text}], oldest first,
+// EXCLUDING the message `excludeWaId` (the one being answered right now).
+// Only replies the customer actually received (sent/approved drafts) count
+// as assistant turns. In-memory only — same per-instance limit as the rest
+// of this store: if a later request lands on a fresh instance, history is
+// empty and the draft falls back to stateless behaviour.
+function getHistory(phone, limit = 8, excludeWaId = null) {
+  const convo = conversations.get(phone);
+  if (!convo) return [];
+  const turns = [];
+  for (const waId of convo.messageIds || []) {
+    if (waId === excludeWaId) continue;
+    const m = messages.get(waId);
+    if (m) turns.push({ role: "user", text: m.text || "", at: m.receivedAt || "" });
+  }
+  for (const d of drafts.values()) {
+    if (d.customerPhone !== phone) continue;
+    if (d.incomingId === excludeWaId) continue;
+    if (d.status !== "sent" && d.status !== "approved") continue;
+    if (d.replyText) turns.push({ role: "assistant", text: d.replyText, at: d.createdAt || "" });
+  }
+  turns.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  return turns.slice(-limit).map(({ role, text }) => ({ role, text }));
+}
+
 function counts() {
   const pending = [...drafts.values()].filter((d) => d.status === "pending").length;
   return { messages: messages.size, drafts: drafts.size, pendingDrafts: pending, conversations: conversations.size };
@@ -114,5 +140,6 @@ module.exports = {
   listDrafts,
   setDraftStatus,
   listConversations,
+  getHistory,
   counts,
 };
