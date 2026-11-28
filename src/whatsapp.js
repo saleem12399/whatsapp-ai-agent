@@ -22,7 +22,7 @@ async function sendWhatsAppMessage(to, text) {
         recipient_type: "individual",
         to,
         type: "text",
-        body: text,
+        text: { body: text },
       }),
     });
     const data = await res.json().catch(() => ({}));
