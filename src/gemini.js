@@ -3,19 +3,20 @@
 // If the key is missing or the API fails, the caller falls back to the
 // rule-based draft (src/drafting.js) — the agent never goes silent.
 //
-// MODEL NOTE (28 Nov 2026, corrected): gemini-2.5-flash and
-// gemini-2.0-flash DO work with this key — the browser verified both
-// resolve and generateContent on v1beta/v1 at 15:08 PKT, and the OLD
-// gemini.js (env model gemini-2.5-flash, no thinkingConfig) returned
-// source "gemini" at 15:08–15:10. The original 404s were the WRONG KEY
-// value in Vercel (fixed 15:08), NOT the model names. An earlier
-// retired-model theory (and a "gemini-3.6-flash" mapping) was WRONG and
-// has been removed. thinkingConfig is ALSO rejected by the API (budget 0
-// and budget 128 both returned 400), so it is left OUT entirely.
+// MODEL NOTE (28 Nov 2026 — established by LIVE A/B evidence, not theory):
+// - gemini-2.5-flash + this Vercel key -> HTTP 404 at generateContent
+//   (PRICE6 sim, 15:25 PKT: 3/3 drafts fallback gemini_http_404).
+// - gemini-3.6-flash + this Vercel key -> WORKS (PRICE-SIM 15:03 PKT and
+//   the 15:08–15:10 verification: 4/4 drafts source "gemini").
+// So the default is gemini-3.6-flash. (An earlier "retired 2.x models"
+// theory and its alias map were removed; a browser claim that 2.5-flash
+// works was NOT reproduced live — its direct check evidently only
+// listed the model, and generateContent still 404s for it with this key.)
+// If the key/project changes, re-test both names live before switching.
 
 const config = require("./config");
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
+const DEFAULT_MODEL = "gemini-3.6-flash";
 
 function resolveModel(name) {
   // Use the GEMINI_MODEL env value as-is (just trim it and strip a
@@ -80,7 +81,15 @@ async function generateReply({ systemPrompt, knowledge, history, customerText })
       res = await callGenerateContent(DEFAULT_MODEL, { systemPrompt, knowledge, history, customerText });
     }
     if (!res.ok) {
-      return { ok: false, mode: "fallback", reason: `gemini_http_${res.status}` };
+      // Surface the API's own error message (truncated, no secrets) so a
+      // failure is diagnosable from the draft instead of a bare status:
+      // e.g. "models/gemini-2.5-flash is not found for API version v1beta".
+      let detail = "";
+      try {
+        const errBody = await res.text();
+        detail = (JSON.parse(errBody)?.error?.message || "").replace(/\s+/g, " ").slice(0, 150);
+      } catch (_) { /* keep the bare status */ }
+      return { ok: false, mode: "fallback", reason: `gemini_http_${res.status}${detail ? ": " + detail : ""}` };
     }
     const data = await res.json();
     const text = (data?.candidates?.[0]?.content?.parts || [])
