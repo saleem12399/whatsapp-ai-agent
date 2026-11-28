@@ -22,15 +22,34 @@ const RETIRED_MODEL_MAP = {
 };
 
 function resolveModel(name) {
-  return RETIRED_MODEL_MAP[name] || name || CURRENT_MODEL;
+  // Defensive: a Vercel GEMINI_MODEL value like "models/gemini-2.0-flash"
+  // or with trailing whitespace would 404 — normalise it first.
+  const clean = String(name || "").trim().replace(/^models\//, "");
+  return RETIRED_MODEL_MAP[clean] || clean || CURRENT_MODEL;
+}
+
+// Build the `contents` array for generateContent. The Gemini API only
+// accepts roles "user" and "model" — our store uses "assistant" for the
+// agent's turns, so map it. Roles must also alternate, so merge any
+// consecutive same-role turns into one part.
+function buildContents(history, customerText) {
+  const raw = [
+    ...(history || []).map((m) => ({ role: m.role === "assistant" ? "model" : "user", text: m.text || "" })),
+    { role: "user", text: customerText || "" },
+  ];
+  const merged = [];
+  for (const m of raw) {
+    if (!m.text) continue;
+    const last = merged[merged.length - 1];
+    if (last && last.role === m.role) last.parts[0].text += "\n" + m.text;
+    else merged.push({ role: m.role, parts: [{ text: m.text }] });
+  }
+  return merged;
 }
 
 async function callGenerateContent(model, { systemPrompt, knowledge, history, customerText }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const contents = [
-    ...(history || []).map((m) => ({ role: m.role, parts: [{ text: m.text }] })),
-    { role: "user", parts: [{ text: customerText }] },
-  ];
+  const contents = buildContents(history, customerText);
   return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": config.geminiApiKey },
