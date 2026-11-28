@@ -1,10 +1,15 @@
 // Business knowledge base loader.
-// Source of truth: data/knowledge-base.json. Prices marked PLACEHOLDER in
-// that file are NOT verified — the prompt and the fallback drafts must never
-// quote them. Saleem must confirm his own prices (Phase 2 open item) before
-// any price answer goes live.
+// Source of truth: data/knowledge-base.json.
+// Prices marked STARTING are quotable as RANGES (never one fixed exact
+// price) — always with "exact price Saleem confirm karega". Delivery times
+// are starting estimates; exact timeline Saleem confirm karega. Prices
+// marked PLACEHOLDER are NOT quotable at all.
 
 const kb = require("../data/knowledge-base.json");
+
+function isQuotable(s) {
+  return s.priceStatus === "VERIFIED" || String(s.priceStatus || "").startsWith("STARTING");
+}
 
 function knowledgeText() {
   const lines = [];
@@ -12,9 +17,13 @@ function knowledgeText() {
   lines.push(`Owner: ${kb.business.owner} (${kb.business.city}, works online only)`);
   lines.push(`Contact: WhatsApp ${kb.business.whatsapp}, Email ${kb.business.email}`);
   lines.push("");
-  lines.push("SERVICES (prices marked PLACEHOLDER are NOT verified — never quote them):");
+  lines.push("SERVICES (prices are STARTING ranges — quote them as a range, never one fixed exact price; always add that the exact price Saleem confirm karega. Delivery times are starting estimates.):");
   for (const s of kb.services) {
-    lines.push(`- ${s.name}: ${s.priceStatus === "VERIFIED" ? s.priceRange : "price to be confirmed by Saleem"}`);
+    if (isQuotable(s)) {
+      lines.push(`- ${s.name}: starting price ${s.priceRange}, delivery ${s.deliveryTime || "Saleem confirm karega"}`);
+    } else {
+      lines.push(`- ${s.name}: price to be confirmed by Saleem`);
+    }
     if (s.includes) lines.push(`  Includes: ${s.includes.join("; ")}`);
   }
   lines.push("");
@@ -39,4 +48,19 @@ function verifiedPrices() {
     .map((s) => ({ id: s.id, name: s.name, priceRange: s.priceRange }));
 }
 
-module.exports = { kb, knowledgeText, verifiedPrices };
+// Services the agent may quote: VERIFIED or STARTING, with price range,
+// delivery time and includes — used by the rule-based fallback so its
+// price/timeline answers carry complete detail.
+function quotableServices() {
+  return kb.services
+    .filter(isQuotable)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      priceRange: s.priceRange,
+      deliveryTime: s.deliveryTime || "",
+      includes: s.includes || [],
+    }));
+}
+
+module.exports = { kb, knowledgeText, verifiedPrices, quotableServices };

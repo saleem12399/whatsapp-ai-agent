@@ -1,7 +1,14 @@
 // Draft builder: Gemini first, safe rule-based fallback second.
-// The fallback NEVER quotes prices (all prices are PLACEHOLDER until Saleem
-// confirms his own) and NEVER invents information. It only greets, asks a
-// clarifying question, or hands over to Saleem.
+// Prices and delivery times are STARTING ranges from the knowledge base
+// (Pakistan market rates, shared with Saleem 26 Nov 2026) — the fallback
+// quotes them as a range, always with "exact price Saleem confirm karega",
+// and NEVER quotes one single fixed exact price. It NEVER invents
+// information outside the knowledge base.
+//
+// A price/timeline question gets a COMPLETE answer: starting price range,
+// delivery time, what is included, domain/hosting + advance, and the next
+// step — never a bare "which type?" back. (28 Nov 2026: the agent only
+// asked the type back and gave no price or timeline at all.)
 //
 // CONTEXT-AWARE (28 Nov 2026): the fallback reads the conversation's recent
 // turns (history) and remembers what the customer already said. It NEVER
@@ -12,18 +19,84 @@
 // three times in one real conversation (28 Nov 14:33-14:37 PKT).
 
 const { SYSTEM_PROMPT } = require("./system-prompt");
-const { knowledgeText } = require("./knowledge");
+const { knowledgeText, quotableServices } = require("./knowledge");
 const gemini = require("./gemini");
 
 // Reply once everything is collected: no more questions, Saleem follows up.
 const CONFIRM_DETAILS =
   "Shukriya! Aap ki details mil gayi hain. Saleem exact price aur timeline confirm kar ke aap ko jald jawab denge.";
 
+// --- quotable services (starting price ranges + delivery times) -----------
+
+const SERVICES_BY_TYPE = {};
+for (const s of quotableServices()) {
+  if (s.id === "basic-website") SERVICES_BY_TYPE.basic = s;
+  if (s.id === "business-website") SERVICES_BY_TYPE.business = s;
+  if (s.id === "ecommerce") SERVICES_BY_TYPE["online store"] = s;
+  if (s.id === "web-app") SERVICES_BY_TYPE["web app"] = s;
+}
+
+function includesShort(s) {
+  if (!s || !s.includes || !s.includes.length) return "";
+  if (s.id === "business-website") return "Basic wali sab cheezein, zyada pages aur blog/news section";
+  return s.includes.slice(0, 2).join(", ");
+}
+
+// Did the customer already ask about price/timeline in this conversation,
+// and did an assistant reply already give a price (contains "Rs <number>")?
+const PRICE_ASK_RE = /(price|rate|cost|charges|kitne|paisa|paisay|fee|budget|delivery|kab|kitne din|timeline)/i;
+function priceAskedInHistory(history) {
+  return (history || []).some((m) => m.role === "user" && PRICE_ASK_RE.test(m.text || ""));
+}
+function priceGivenInHistory(history) {
+  return (history || []).some((m) => m.role === "assistant" && /Rs\s?[\d,]+/.test(m.text || ""));
+}
+function pricePending(history) {
+  return priceAskedInHistory(history) && !priceGivenInHistory(history);
+}
+
+// COMPLETE price + timeline answer for one website type (or for all three
+// when the type is not known yet). Always a range, always with the exact-
+// price caveat, always ending with the next question. Two phrasings,
+// picked by the conversation length so replies do not sound copy-pasted.
+function fullPriceAnswer(type, name, nextQ, seed) {
+  const s = type ? SERVICES_BY_TYPE[type] : null;
+  const who = name ? `${name}, ` : "Ji, ";
+  if (!s) {
+    return `${who}starting prices ye hain: Basic website Rs 30,000–80,000 (3–7 din), Business website Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (14–30 din). Domain aur hosting alag se, aap ke naam par, aur kaam 50% advance par shuru hota hai. Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
+  }
+  if (seed % 2 === 1) {
+    return `Bilkul ${who}${typeLabel(type)} aam tor par ${s.priceRange} mein banta hai aur ${s.deliveryTime} lagte hain. Is mein ${includesShort(s)} shamil hai. Domain (~Rs 3,000–4,500/saal) aur hosting (~Rs 5,000–20,000/saal) alag se, aap ke naam par honge, aur kaam 50% advance par shuru hota hai. Exact price aur timeline Saleem confirm kar ke batayenge. ${nextQ}`;
+  }
+  return `${who}${typeLabel(type)} ki starting price ${s.priceRange} hai, aur aam tor par ${s.deliveryTime} mein tayyar ho jata hai. Is mein ${includesShort(s)} shamil hai. Domain (~Rs 3,000–4,500/saal) aur hosting (~Rs 5,000–20,000/saal) alag se, aap ke naam par honge, aur kaam 50% advance par shuru hota hai. Exact price aur timeline Saleem confirm kar ke batayenge. ${nextQ}`;
+}
+
+// Short recap when the full answer was already given earlier — no repeat
+// of the whole block, just the range + timeline + next question.
+function shortPriceRecap(type) {
+  const s = SERVICES_BY_TYPE[type];
+  if (!s) return "";
+  return `${typeLabel(type)} ki starting price ${s.priceRange} hai, ${s.deliveryTime} mein tayyar ho jata hai. Exact price Saleem confirm kar ke batayenge.`;
+}
+
+// Final confirmation once details are collected — includes the price range
+// when it was never given, so the customer is not left without an answer.
+function confirmDetails(facts, history) {
+  if (facts.type && !priceGivenInHistory(history)) {
+    const s = SERVICES_BY_TYPE[facts.type];
+    if (s) {
+      return `Shukriya! Aap ki details mil gayi hain — ${typeLabel(facts.type)} ki starting price ${s.priceRange} hai, ${s.deliveryTime} mein tayyar ho jata hai. Saleem exact price aur timeline confirm kar ke aap ko jald jawab denge.`;
+    }
+  }
+  return CONFIRM_DETAILS;
+}
+
 // --- fact extraction from a single user message ---------------------------
 
 function detectType(text) {
   const t = (text || "").toLowerCase();
   if (/\bonline\s*store\b|\be[\s-]?commerce\b|online\s+(dokan|shop)\b/.test(t)) return "online store";
+  if (/\bweb\s*app\b|\bcustom\s+(web\s*)?app\b/.test(t)) return "web app";
   if (/\bbusiness\b/.test(t)) return "business";
   if (/\bbasic\b/.test(t)) return "basic";
   return null;
@@ -32,6 +105,7 @@ function detectType(text) {
 function typeLabel(type) {
   if (type === "online store") return "Online store";
   if (type === "business") return "Business website";
+  if (type === "web app") return "Custom web app";
   return "Basic website";
 }
 
@@ -129,12 +203,16 @@ function fallbackDraft(customerText, history = []) {
   const effective = { type: currentType || facts.type, name: currentName || facts.name, details: facts.details };
   if (currentType && facts.type && currentType !== facts.type) effective.details = false;
 
+  const seed = (history || []).length % 2;
+  const nextQ = askNext(effective);
+
   // 1. Name introduction — BEFORE handover: "Mera nam saleem h" is the
   // customer giving their name, not asking for Saleem the owner.
   if (currentName) {
-    if (effective.details) return CONFIRM_DETAILS;
-    if (effective.type) return `Shukriya, ${currentName}! ${typeLabel(effective.type)}, theek hai. ${askNext(effective)}`;
-    return `Shukriya, ${currentName}! ${askNext(effective)}`;
+    if (effective.details) return confirmDetails(effective, history);
+    if (pricePending(history)) return fullPriceAnswer(effective.type, currentName, nextQ, seed);
+    if (effective.type) return `Shukriya, ${currentName}! ${typeLabel(effective.type)}, theek hai. ${nextQ}`;
+    return `Shukriya, ${currentName}! ${nextQ}`;
   }
   // 2. Handover triggers: angry / complaint / wants a human.
   if (/(human|insan|banda|saleem|call|phone|baat karni|shikayat|complaint|gussa|angry|refund|wapas)/.test(t)) {
@@ -142,42 +220,65 @@ function fallbackDraft(customerText, history = []) {
   }
   // 3. Purpose/details answer — type + name already known, this is the detail.
   if (facts.type && facts.name && !currentType && !currentName && isSubstantiveAnswer(customerText)) {
-    return CONFIRM_DETAILS;
+    return confirmDetails(effective, history);
   }
   // 4. Current message states the website type — acknowledge, never re-ask.
+  // If a price/timeline question is still unanswered, answer it NOW with
+  // the full detail for this type; otherwise give the starting price +
+  // timeline proactively so the customer is never left without an answer.
   if (currentType) {
-    if (effective.details) return CONFIRM_DETAILS;
-    return `${typeLabel(currentType)}, theek hai! ${askNext(effective)}`;
+    if (effective.details) return confirmDetails(effective, history);
+    if (pricePending(history)) return fullPriceAnswer(currentType, effective.name, nextQ, seed);
+    const s = SERVICES_BY_TYPE[currentType];
+    return `${typeLabel(currentType)}, theek hai! Is ki starting price ${s.priceRange} hai, ${s.deliveryTime} mein tayyar ho jata hai. ${nextQ}`;
   }
   // 5. Details already collected — confirm, don't ask anything again.
-  if (effective.details) return CONFIRM_DETAILS;
-  // 6. Price question — prices are not confirmed yet, so never quote a number.
+  if (effective.details) return confirmDetails(effective, history);
+  // 6. Price question — give the COMPLETE answer: starting price range,
+  // delivery time, what is included, domain/hosting + advance, exact-price
+  // caveat, and the next step. Never a bare "which type?" back.
   if (/(price|rate|cost|charges|kitne|paisa|paisay|fee|budget)/.test(t)) {
     if (effective.type) {
-      return `Price kaam ki details par depend karta hai. Aap ne ${typeLabel(effective.type)} bataya hai, theek hai. ${askNext(effective)} Saleem exact price confirm kar ke batayenge.`;
+      if (priceGivenInHistory(history)) return `${shortPriceRecap(effective.type)} ${nextQ}`;
+      return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
     }
-    return "Shukriya! Price kaam ki details par depend karta hai. Aap kis type ki website chahte hain — basic, business, ya online store? Batayein to Saleem exact price confirm kar ke batayenge.";
+    if (priceGivenInHistory(history)) return `Starting prices main pehle bata chuka hoon — Basic Rs 30,000–80,000 (3–7 din), Business Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (14–30 din). Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
+    return fullPriceAnswer(null, effective.name, nextQ, seed);
   }
   // 7. Wants to order / get a website made.
   if (/(order|book|banwani|banana|website|site|dokan|store|shop)/.test(t)) {
-    if (effective.type) return `Zaroor! ${typeLabel(effective.type)}, theek hai. ${askNext(effective)}`;
+    if (effective.type) {
+      if (pricePending(history)) return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
+      if (priceGivenInHistory(history)) return `Zaroor! ${typeLabel(effective.type)}, theek hai. ${nextQ}`;
+      const s = SERVICES_BY_TYPE[effective.type];
+      return `Zaroor! ${typeLabel(effective.type)} ki starting price ${s.priceRange} hai, ${s.deliveryTime} mein tayyar ho jata hai. ${nextQ}`;
+    }
     return "Zaroor! Aap kis type ki website banwana chahte hain — basic website, business website, ya online store? Aur aap ka naam kya hai?";
   }
   // 8. Greeting — greet fresh only on the first message of a conversation.
   if (/(hello|hi\b|hey|salam|aoa|assalam|adab)/.test(t)) {
     if (history && history.length) {
-      if (effective.type) return `Hello! ${typeLabel(effective.type)} ke baare mein baat ho rahi thi. ${askNext(effective)}`;
+      if (effective.type) return `Hello! ${typeLabel(effective.type)} ke baare mein baat ho rahi thi. ${nextQ}`;
       return "Hello! Batayein, kis type ki website chahiye — basic, business, ya online store?";
     }
     return "Hello! Saleem's Assistant bol raha hoon. Website banwani hai ya koi sawal hai? Batayein, main madad karta hoon.";
   }
-  // 9. Delivery / timing question — never promise a date.
+  // 9. Delivery / timing question — answer with the starting range.
   if (/(delivery|kab|time|kitne din|jaldi|urgent)/.test(t)) {
-    if (effective.type) return `Timeline kaam ki details dekh kar Saleem confirm karenge. ${typeLabel(effective.type)}, theek hai — ${askNext(effective)}`;
-    return "Timeline kaam ki details dekh kar Saleem confirm karenge. Aap apni website ki details batayein — kis type ki website chahiye aur kya kya pages hon?";
+    if (effective.type) {
+      if (priceGivenInHistory(history)) {
+        const s = SERVICES_BY_TYPE[effective.type];
+        return `Ji, ${typeLabel(effective.type)} aam tor par ${s.deliveryTime} mein tayyar ho jata hai — exact timeline kaam ki details dekh kar Saleem confirm karenge. ${nextQ}`;
+      }
+      return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
+    }
+    return "Ji, starting timelines ye hain: Basic website 3–7 din, Business website 7–14 din, Online store 14–30 din. Exact timeline Saleem confirm karenge. Aap kis type ki website chahte hain — basic, business, ya online store?";
   }
   // 10. Default: acknowledge what is known + next missing detail.
-  if (effective.type) return `${typeLabel(effective.type)}, theek hai. ${askNext(effective)}`;
+  if (effective.type) {
+    if (pricePending(history)) return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
+    return `${typeLabel(effective.type)}, theek hai. ${nextQ}`;
+  }
   return "Shukriya, aap ka message mil gaya hai. Aap website ke baare mein poochna chahte hain ya koi aur kaam hai? Thora detail batayein to main behtar madad kar sakoon.";
 }
 
