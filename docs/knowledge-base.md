@@ -16,7 +16,7 @@ Source of truth for the agent: `data/knowledge-base.json` (same content, machine
 | Basic website (3–5 pages) | Rs 30,000–80,000 | 3–7 din | Home/About/Services/Contact, mobile-friendly, contact form + WhatsApp button |
 | Professional business website | Rs 80,000–250,000 | 7–14 din | Everything in Basic + more pages, blog/news, Maps + business profile |
 | E-commerce online store | Rs 120,000–500,000 | 14–30 din | Catalogue + cart + checkout, order tracking, admin panel |
-| Custom web app | Rs 300,000–1,500,000+ | 30–60 din | Login + roles, custom workflows, reports and exports |
+| Custom web app | Rs 10,000–30,000 | 15 din | Login + roles, custom workflows, reports and exports |
 
 ## Terms
 
