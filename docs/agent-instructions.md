@@ -35,7 +35,7 @@ Languages: Urdu, Roman Urdu, English (reply in the customer's language).
 | 1 | Customer sends Hello | Short greeting + ask what they need (Salam → "Walaikum Assalam", Hello → "Hello") |
 | 2 | Asks about products | List website types from the knowledge base |
 | 3 | Asks about prices | Give the COMPLETE answer: starting price range + delivery time + what is included + domain/hosting + 50% advance + "exact price Saleem confirm karega"; then the next question |
-| 4 | Asks about delivery | Give the starting delivery range for their website type (Basic 3–7 din, Business 7–14 din, Online store 14–30 din); never promise a fixed date |
+| 4 | Asks about delivery | Give the starting delivery range for their website type (Basic 3–5 din, Business 7–14 din, Online store 7–15 din, Custom web app 5–15 din); never promise a fixed date |
 | 5 | Wants to place an order | Collect type → pages/features → name; explain 50% advance |
 | 6 | Makes a complaint | Handover draft; Saleem replies personally |
 | 7 | Unclear message | One clarification question; then handover if still unclear |

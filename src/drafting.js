@@ -63,7 +63,7 @@ function fullPriceAnswer(type, name, nextQ, seed) {
   const s = type ? SERVICES_BY_TYPE[type] : null;
   const who = name ? `${name}, ` : "Ji, ";
   if (!s) {
-    return `${who}starting prices ye hain: Basic website Rs 30,000–80,000 (3–7 din), Business website Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (14–30 din). Domain aur hosting alag se, aap ke naam par, aur kaam 50% advance par shuru hota hai. Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
+    return `${who}starting prices ye hain: Basic website Rs 30,000–80,000 (3–5 din), Business website Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (7–15 din). Domain aur hosting alag se, aap ke naam par, aur kaam 50% advance par shuru hota hai. Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
   }
   if (seed % 2 === 1) {
     return `Bilkul ${who}${typeLabel(type)} aam tor par ${s.priceRange} mein banta hai aur ${s.deliveryTime} lagte hain. Is mein ${includesShort(s)} shamil hai. Domain (~Rs 3,000–4,500/saal) aur hosting (~Rs 5,000–20,000/saal) alag se, aap ke naam par honge, aur kaam 50% advance par shuru hota hai. Exact price aur timeline Saleem confirm kar ke batayenge. ${nextQ}`;
@@ -250,7 +250,7 @@ function fallbackDraft(customerText, history = []) {
       if (priceGivenInHistory(history)) return `${shortPriceRecap(effective.type)} ${nextQ}`;
       return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
     }
-    if (priceGivenInHistory(history)) return `Starting prices main pehle bata chuka hoon — Basic Rs 30,000–80,000 (3–7 din), Business Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (14–30 din). Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
+    if (priceGivenInHistory(history)) return `Starting prices main pehle bata chuka hoon — Basic Rs 30,000–80,000 (3–5 din), Business Rs 80,000–250,000 (7–14 din), Online store Rs 120,000–500,000 (7–15 din). Exact price Saleem confirm kar ke batayenge. ${nextQ}`;
     return fullPriceAnswer(null, effective.name, nextQ, seed);
   }
   // 7. Wants to order / get a website made.
@@ -283,7 +283,7 @@ function fallbackDraft(customerText, history = []) {
       }
       return fullPriceAnswer(effective.type, effective.name, nextQ, seed);
     }
-    return "Ji, starting timelines ye hain: Basic website 3–7 din, Business website 7–14 din, Online store 14–30 din. Exact timeline Saleem confirm karenge. Aap kis type ki website chahte hain — basic, business, ya online store?";
+    return "Ji, starting timelines ye hain: Basic website 3–5 din, Business website 7–14 din, Online store 7–15 din. Exact timeline Saleem confirm karenge. Aap kis type ki website chahte hain — basic, business, ya online store?";
   }
   // 10. Default: acknowledge what is known + next missing detail.
   if (effective.type) {
