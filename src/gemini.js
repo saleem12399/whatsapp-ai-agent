@@ -61,11 +61,10 @@ async function callGenerateContent(model, { systemPrompt, knowledge, history, cu
       // reply. With thinking on, the visible reply was cut off mid-
       // sentence after a few words ("Walaikum Assalam! Online store
       // ki…") even at maxOutputTokens 1024. Thinking adds nothing for a
-      // short WhatsApp reply, so disable it (budget 0) and keep a
-      // generous output cap. If the API ever rejects budget 0, the call
-      // falls back to the rule-based draft and the sim will show
-      // gemini_http_400 — then use a small budget instead.
-      thinkingConfig: { thinkingBudget: 0 },
+      // short WhatsApp reply, so keep it minimal (budget 128) with a
+      // generous output cap. Budget 0 was REJECTED by the API
+      // (gemini_http_400) — this model does not accept 0.
+      thinkingConfig: { thinkingBudget: 128 },
       generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
     }),
   });
