@@ -17,11 +17,10 @@ const config = {
   whatsappAppSecret: env("WHATSAPP_APP_SECRET"),
 
   // Google Gemini API — set in Phase 3 (Saleem creates the key in AI Studio).
-  // Default model: gemini-3.6-flash (28 Nov 2026 — Google shut down the
-  // 2.x Flash models; gemini-2.0-flash 404s for everyone since 1 Jun 2026
-  // and gemini-2.5-flash 404s for new keys/projects).
+  // Default model: gemini-2.5-flash (verified working with this key on
+  // v1beta/v1, 28 Nov 2026). Use the GEMINI_MODEL env value as-is when set.
   geminiApiKey: env("GEMINI_API_KEY"),
-  geminiModel: env("GEMINI_MODEL", "gemini-3.6-flash"),
+  geminiModel: env("GEMINI_MODEL", "gemini-2.5-flash"),
 
   // Dashboard admin token — app-generated, stored in Vercel env only.
   adminToken: env("ADMIN_TOKEN"),

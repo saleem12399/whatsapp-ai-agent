@@ -2,30 +2,26 @@
 // Key comes from env GEMINI_API_KEY only — never logged, never in the repo.
 // If the key is missing or the API fails, the caller falls back to the
 // rule-based draft (src/drafting.js) — the agent never goes silent.
+//
+// MODEL NOTE (28 Nov 2026, corrected): gemini-2.5-flash and
+// gemini-2.0-flash DO work with this key — the browser verified both
+// resolve and generateContent on v1beta/v1 at 15:08 PKT, and the OLD
+// gemini.js (env model gemini-2.5-flash, no thinkingConfig) returned
+// source "gemini" at 15:08–15:10. The original 404s were the WRONG KEY
+// value in Vercel (fixed 15:08), NOT the model names. An earlier
+// retired-model theory (and a "gemini-3.6-flash" mapping) was WRONG and
+// has been removed. thinkingConfig is ALSO rejected by the API (budget 0
+// and budget 128 both returned 400), so it is left OUT entirely.
 
 const config = require("./config");
 
-// Google retired the 2.x Flash models in 2026: gemini-2.0-flash was shut
-// down 1 Jun 2026 (404 for everyone) and gemini-2.5-flash 404s for new
-// keys/projects ("no longer available to new users"). That is why the agent
-// got gemini_http_404 on both models — the key was fine, the model names
-// were dead. Map any retired name to its working replacement so an old
-// GEMINI_MODEL env value cannot break the agent again.
-const CURRENT_MODEL = "gemini-3.6-flash";
-const RETIRED_MODEL_MAP = {
-  "gemini-2.0-flash": CURRENT_MODEL,
-  "gemini-2.0-flash-001": CURRENT_MODEL,
-  "gemini-2.0-flash-lite": "gemini-3.5-flash-lite",
-  "gemini-2.0-flash-lite-001": "gemini-3.5-flash-lite",
-  "gemini-2.5-flash": CURRENT_MODEL,
-  "gemini-2.5-flash-lite": "gemini-3.5-flash-lite",
-};
+const DEFAULT_MODEL = "gemini-2.5-flash";
 
 function resolveModel(name) {
-  // Defensive: a Vercel GEMINI_MODEL value like "models/gemini-2.0-flash"
-  // or with trailing whitespace would 404 — normalise it first.
+  // Use the GEMINI_MODEL env value as-is (just trim it and strip a
+  // "models/" prefix, either of which would 404). Default 2.5-flash.
   const clean = String(name || "").trim().replace(/^models\//, "");
-  return RETIRED_MODEL_MAP[clean] || clean || CURRENT_MODEL;
+  return clean || DEFAULT_MODEL;
 }
 
 // Build the `contents` array for generateContent. The Gemini API only
@@ -79,10 +75,9 @@ async function generateReply({ systemPrompt, knowledge, history, customerText })
   const model = resolveModel(config.geminiModel);
   try {
     let res = await callGenerateContent(model, { systemPrompt, knowledge, history, customerText });
-    // If the model id is retired/unknown (404), retry once with the current
-    // model instead of failing — model retirements must not silence the AI.
-    if (!res.ok && res.status === 404 && model !== CURRENT_MODEL) {
-      res = await callGenerateContent(CURRENT_MODEL, { systemPrompt, knowledge, history, customerText });
+    // If the model id is unknown (404), retry once with the default model.
+    if (!res.ok && res.status === 404 && model !== DEFAULT_MODEL) {
+      res = await callGenerateContent(DEFAULT_MODEL, { systemPrompt, knowledge, history, customerText });
     }
     if (!res.ok) {
       return { ok: false, mode: "fallback", reason: `gemini_http_${res.status}` };

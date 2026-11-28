@@ -185,10 +185,18 @@ function factsFromHistory(history) {
 }
 
 // The next question in the ladder: type -> name -> purpose/timeline.
+// The purpose question must NEVER re-ask the type in different words:
+// once the customer said "Online store", the website IS for a dukaan —
+// asking "kis kaam ke liye — dukaan, business, ya personal?" is the same
+// repeat-question bug. So each type gets its own follow-up asking for NEW
+// information (products/features + timeline).
 function askNext(facts) {
   if (!facts.type) return "Aap kis type ki website banwana chahte hain — basic, business, ya online store?";
   if (!facts.name) return "Aur aap ka naam kya hai?";
-  return "Website kis kaam ke liye hogi — dukaan, business, ya personal? Aur kab tak chahiye?";
+  if (facts.type === "online store") return "Aap ki store mein kis cheez ki products hongi? Aur kab tak chahiye?";
+  if (facts.type === "business") return "Aap ka business kis cheez ka hai? Aur website par kya kya chahiye — pages, contact form, ya kuch aur?";
+  if (facts.type === "web app") return "App mein kya kya features chahiye — login, records, ya kuch aur? Aur kab tak chahiye?";
+  return "Website kis cheez ke baare mein hogi? Aur kab tak chahiye?";
 }
 
 // --- context-aware fallback ------------------------------------------------
@@ -255,13 +263,16 @@ function fallbackDraft(customerText, history = []) {
     }
     return "Zaroor! Aap kis type ki website banwana chahte hain — basic website, business website, ya online store? Aur aap ka naam kya hai?";
   }
-  // 8. Greeting — greet fresh only on the first message of a conversation.
+  // 8. Greeting — match the customer's greeting: Salam gets
+  // "Walaikum Assalam", Hello/Hi gets "Hello". Never answer a Salam
+  // with a stiff "Hello! Saleem's Assistant bol raha hoon."
   if (/(hello|hi\b|hey|salam|aoa|assalam|adab)/.test(t)) {
+    const greet = /(salam|aoa|assalam|adab)/.test(t) ? "Walaikum Assalam" : "Hello";
     if (history && history.length) {
-      if (effective.type) return `Hello! ${typeLabel(effective.type)} ke baare mein baat ho rahi thi. ${nextQ}`;
-      return "Hello! Batayein, kis type ki website chahiye — basic, business, ya online store?";
+      if (effective.type) return `${greet}! ${typeLabel(effective.type)} ke baare mein baat ho rahi thi. ${nextQ}`;
+      return `${greet}! Batayein, kis type ki website chahiye — basic, business, ya online store?`;
     }
-    return "Hello! Saleem's Assistant bol raha hoon. Website banwani hai ya koi sawal hai? Batayein, main madad karta hoon.";
+    return `${greet}! Main Saleem ka assistant hoon. Website banwani hai ya koi sawal hai? Batayein, main madad karta hoon.`;
   }
   // 9. Delivery / timing question — answer with the starting range.
   if (/(delivery|kab|time|kitne din|jaldi|urgent)/.test(t)) {
