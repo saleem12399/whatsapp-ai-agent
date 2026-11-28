@@ -10,6 +10,11 @@ const adminRouter = require("./routes-admin");
 
 const app = express();
 
+// Full-auto default from env (AUTO_REPLY=on): every fresh instance starts
+// with auto-reply on, so every message gets an immediate reply. The
+// dashboard toggle can still change it per instance afterwards.
+store.settings.autoReply = config.autoReplyDefault;
+
 // Keep the raw body for the optional HMAC signature check (routes-webhook).
 app.use(express.json({ limit: "256kb", verify: (req, res, buf) => { req.rawBody = buf; } }));
 
