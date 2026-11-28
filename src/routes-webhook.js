@@ -48,14 +48,28 @@ router.post("/", async (req, res) => {
       for (const change of entry.changes || []) {
         const value = change.value || {};
         for (const msg of value.messages || []) {
-          if (msg.type !== "text") continue; // text only in this version
           const waId = msg.id;
           if (!waId) continue;
+          // EVERY message gets a reply, whatever it is: text, greeting, dot,
+          // sticker, voice note, image, button tap. Non-text is labelled so
+          // the draft builder can answer it instead of ignoring it.
+          let text = "";
+          if (msg.type === "text") text = (msg.text && msg.text.body) || "";
+          else if (msg.type === "interactive") {
+            const it = msg.interactive || {};
+            text =
+              (it.button_reply && it.button_reply.title) ||
+              (it.list_reply && it.list_reply.title) ||
+              "[button]";
+          } else if (msg.type === "reaction") {
+            text = `[reaction ${((msg.reaction || {}).emoji || "")}]`;
+          } else {
+            text = `[${msg.type}]`;
+          }
           if (store.hasMessage(waId)) {
             duplicates += 1;
             continue;
           }
-          const text = (msg.text && msg.text.body) || "";
           const from = msg.from || "";
           const name = (value.contacts || []).find((c) => c.wa_id === from)?.profile?.name || "";
           store.addMessage({ waId, from, name, text, timestamp: msg.timestamp });

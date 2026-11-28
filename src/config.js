@@ -18,7 +18,7 @@ const config = {
 
   // Google Gemini API — set in Phase 3 (Saleem creates the key in AI Studio).
   geminiApiKey: env("GEMINI_API_KEY"),
-  geminiModel: env("GEMINI_MODEL", "gemini-2.5-flash"),
+  geminiModel: env("GEMINI_MODEL", "gemini-2.0-flash"),
 
   // Dashboard admin token — app-generated, stored in Vercel env only.
   adminToken: env("ADMIN_TOKEN"),
