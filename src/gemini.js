@@ -56,7 +56,13 @@ async function callGenerateContent(model, { systemPrompt, knowledge, history, cu
     body: JSON.stringify({
       system_instruction: { parts: [{ text: `${systemPrompt}\n\nBUSINESS KNOWLEDGE BASE:\n${knowledge}` }] },
       contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 300 },
+      // NOTE (28 Nov 2026): maxOutputTokens must be generous. Gemini 3
+      // Flash is a thinking model and the token budget covers its internal
+      // reasoning AND the visible reply — with a 300-token cap the visible
+      // reply was cut off mid-sentence after a few words ("Walaikum
+      // Assalam! Online store ki…"). 1024 leaves room for thinking plus
+      // a complete 2–5 line WhatsApp reply.
+      generationConfig: { temperature: 0.4, maxOutputTokens: 1024 },
     }),
   });
 }
